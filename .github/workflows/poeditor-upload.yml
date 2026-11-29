@@ -112,18 +112,9 @@ jobs:
           INPUT_EXTRACTCOMMAND: ${{ inputs.extractCommand }}
 
       - name: Upload to POEditor
-        run: |
-          file="${{ inputs.path }}/${{ inputs.outputPath }}/${{ inputs.outputFileName }}"
-          overwriteValue=$(echo "${{ inputs.overwrite }}" | grep -iq "true" && echo "1" || echo "0")
-
-          curl -f -X POST https://api.poeditor.com/v2/projects/upload \
-            -F api_token="${{ secrets.API_KEY }}" \
-            -F id="${{ inputs.projectId }}" \
-            -F updating="terms_translations" \
-            -F language="en" \
-            -F overwrite="$overwriteValue" \
-            -F read_from_source="1" \
-            -F fuzzy_trigger="1" \
-            -F sync_terms="1" \
-            -F file=@"$file" \
-            -F tags="{\"obsolete\":\"removed-strings\"}"
+        uses: $/actions/poeditor-upload
+        with:
+          file: ${{ inputs.path }}/${{ inputs.outputPath }}/${{ inputs.outputFileName }}
+          project-id: ${{ inputs.projectId }}
+          api-key: ${{ secrets.API_KEY }}
+          overwrite: ${{ inputs.overwrite }}

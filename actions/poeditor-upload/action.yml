@@ -1,0 +1,41 @@
+name: POEditor Upload
+description: Upload an extracted translation file to POEditor
+inputs:
+  file:
+    description: Path to the extracted translation file
+    required: true
+  project-id:
+    description: POEditor project ID
+    required: true
+  api-key:
+    description: POEditor API key
+    required: true
+  overwrite:
+    description: Overwrite existing translations
+    required: false
+    default: "true"
+
+runs:
+  using: composite
+  steps:
+    - name: Upload to POEditor
+      shell: bash
+      env:
+        FILE: ${{ inputs.file }}
+        PROJECT_ID: ${{ inputs.project-id }}
+        API_KEY: ${{ inputs.api-key }}
+        OVERWRITE: ${{ inputs.overwrite }}
+      run: |
+        overwriteValue=$(echo "$OVERWRITE" | grep -iq "true" && echo "1" || echo "0")
+
+        curl -f -X POST https://api.poeditor.com/v2/projects/upload \
+          -F api_token="$API_KEY" \
+          -F id="$PROJECT_ID" \
+          -F updating="terms_translations" \
+          -F language="en" \
+          -F overwrite="$overwriteValue" \
+          -F read_from_source="1" \
+          -F fuzzy_trigger="1" \
+          -F sync_terms="1" \
+          -F file=@"$FILE" \
+          -F tags="{\"obsolete\":\"removed-strings\"}"
