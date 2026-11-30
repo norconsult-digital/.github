@@ -4,44 +4,16 @@ on:
   pull_request_target:
   merge_group:
 
-permissions:
-  contents: read
-  actions: read
-  pull-requests: read
+permissions: {}
 
 jobs:
   verify:
     name: Dependency PR verification
-    if: ${{ always() }}
+    if: ${{ always() && github.repository != 'norconsult-digital/.github' }}
     runs-on: ubuntu-latest
-    timeout-minutes: 5
+    timeout-minutes: 2
     steps:
-      - name: Validate workflow source identity
-        id: source
-        env:
-          JOB_CONTEXT: ${{ toJSON(job) }}
+      - name: Block until verification is ready
         run: |
-          python3 - <<'PY'
-          import json
-          import os
-          import re
-
-          job = json.loads(os.environ["JOB_CONTEXT"])
-          sha = job.get("workflow_sha", "")
-          if (job.get("workflow_repository") != "norconsult-digital/.github" or
-              job.get("workflow_file_path") != ".github/workflows/automation-dependency-pr-verify.yml" or
-              not isinstance(sha, str) or not re.fullmatch(r"[0-9a-f]{40}", sha)):
-              raise SystemExit("Unexpected or unavailable workflow source identity")
-          with open(os.environ["GITHUB_OUTPUT"], "a", encoding="utf-8") as output:
-              output.write("sha=" + sha + "\n")
-          PY
-      - name: Check out the workflow source
-        uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
-        with:
-          repository: norconsult-digital/.github
-          ref: ${{ steps.source.outputs.sha }}
-          persist-credentials: false
-      - name: Apply deployment readiness gate
-        env:
-          GH_TOKEN: ${{ github.token }}
-        run: python3 tools/dependency-pr-verifier/verifier.py
+          echo "::error::Dependency verification is unavailable: Terraform plan evidence is not trusted."
+          exit 1
