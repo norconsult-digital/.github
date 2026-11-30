@@ -40,20 +40,38 @@ independent provenance.
 [The organization workflow](.github/workflows/automation-dependency-pr-verify.yml)
 is an **unconfigured, evaluation-only prototype**, not an automerge control.
 When triggered it always fails, including for human, mixed, unsupported and
-Renovate PRs and merge groups. No live PR or artifact evaluation is implemented.
-The [offline validator](tools/dependency-pr-verifier/verifier.py) checks bounded
-ZIP contents and exact result metadata against identities supplied by its caller;
-it cannot establish those identities or artifact provenance. Tests use fabricated
-data, not the producer or a real organization ruleset. Run them with
+Renovate PRs and merge groups. The source-controlled `DEPLOYMENT_READY` guard is
+false, and the entrypoint has an empty policy even if that guard is changed.
+Neither repository variables, PR data nor workflow inputs can enable it.
+The [dormant evaluator](tools/dependency-pr-verifier/live.py) implements read-only
+API acquisition and candidate checks, but is not executed while disabled and
+cannot establish artifact provenance. Tests use mocked API responses and fabricated
+artifacts, not the producer or a real organization ruleset. Run them with
 `python3 -B -m unittest discover -s tools/dependency-pr-verifier -p 'test_*.py'`.
 
-The contemplated first scope is provider version and corresponding hash changes
-in existing Terraform lock files only; no classifier or root policy is yet
-implemented. Terraform configuration, ALZ library/module updates, Helm and
-all other or mixed changes remain ineligible. A plan exit code of zero only
+The candidate classifier permits only modifications of explicitly mapped
+Terraform lock files with unchanged provider sets and constraints, and version
+changes accompanied by changed hashes. Hash changes are not proof that hashes
+belong to a release or that a package is safe. Unsupported syntax fails closed.
+Terraform configuration, ALZ library/module updates, Helm and all other or
+mixed changes remain ineligible. A plan exit code of zero only
 means the plan observed no resource changes; it says nothing about package
 safety. Local module consumers must be covered by a reviewed dependency graph,
-not inferred from the changed file's directory.
+not inferred from the changed file's directory; the policy maps each lock file
+to all affected roots. No real bot identity, repository ID, root/caller map or
+hardened producer revision has been configured or reviewed here.
+
+The candidate evaluator bounds API pages to 1,000 items and responses to 1 MiB,
+reads lock files and caller blobs at both PR revisions, verifies the exact
+same-repository PR and bot identity, requires an unambiguous PR-associated run
+and exact pinned reusable producer, and checks each mapped root's job and
+bounded artifact. It polls for missing runs/artifacts for at most ten minutes;
+an unknown mergeability, failed job or malformed response fails immediately.
+It re-reads PR state, reviews, runs, jobs and artifacts before a candidate
+result. It conservatively rejects any historical changes-requested review, even
+if later resolved, and requires the API to provide an unambiguous PR association;
+these choices can block legitimate PRs. Its output is never sufficient to
+authorize a merge.
 
 Before any authorization use, all of the following require separate review,
 implementation and validation:
@@ -64,15 +82,11 @@ implementation and validation:
    `6077ddd33d7e592ff05606bd8503dd9bf10a69dc` is not isolated; its external
    action refs are not all immutable. Pin and review every action and reusable
    workflow independently; a source workflow SHA does not pin external refs.
-2. Implement a live read-only evaluator with bounded pagination and explicit
-   failures for API errors, truncation and ambiguity. Check the trusted immutable
-   Renovate identity, same-repository open non-draft PR against `main`, complete
-   dependency-only diff, reviewed complete root-to-caller map and local module
-   consumers. Verify caller blobs and the exact reviewed producer SHA, event,
-   run, successful plan job, latest attempt and complete, unique artifacts.
-   Re-read PR head, base, merge SHA, holds/reviews and run state at the end.
-   Labels may stop evaluation but are not authority to approve. Handle concurrent
-   runs, identical heads across PRs, reruns and missing or stale evidence safely.
+2. Independently review and validate the candidate evaluator and configure a
+   complete, reviewed root-to-caller and lock-to-consumer policy, immutable
+   Renovate identity and hardened producer. Validate concurrent runs, identical
+   heads across PRs, reruns, pagination and missing or stale evidence against
+   real GitHub API behavior. Labels can only stop evaluation, not authorize it.
    `merge_group` evidence is not supported by the current producer.
 3. Use a separate server-side strict freshness/up-to-date rule without bypass:
    API re-reads alone cannot close races between verification and merge. Define

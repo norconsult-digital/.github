@@ -42,4 +42,6 @@ jobs:
           ref: ${{ steps.source.outputs.sha }}
           persist-credentials: false
       - name: Apply deployment readiness gate
+        env:
+          GH_TOKEN: ${{ github.token }}
         run: python3 tools/dependency-pr-verifier/verifier.py

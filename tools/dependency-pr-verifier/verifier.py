@@ -1,4 +1,4 @@
-"""Offline evidence checks for a disabled dependency PR verifier.
+"""Evidence checks and hard-disabled entrypoint for dependency PR verification.
 
 These checks do not establish artifact provenance or authorize a merge.
 """
@@ -6,14 +6,17 @@ These checks do not establish artifact provenance or authorize a merge.
 import hashlib
 import io
 import json
+import os
 import re
 import stat
 import sys
+import time
 import zipfile
 import zlib
 
 MAX_ARCHIVE_BYTES = 65536
 MAX_RESULT_BYTES = 16384
+DEPLOYMENT_READY = False
 SHA = re.compile(r"[0-9a-f]{40}")
 ROOT = re.compile(r"[A-Za-z0-9_-][A-Za-z0-9._-]*(?:/[A-Za-z0-9_-][A-Za-z0-9._-]*)*")
 FIELDS = {
@@ -118,12 +121,32 @@ def validate_artifacts(artifacts, expected_by_root):
 
 
 def main():
-    print(
-        "Dependency PR verification is ineligible: producer isolation and trusted "
-        "live policy/evidence integration have not been established.",
-        file=sys.stderr,
-    )
-    return 1
+    if not DEPLOYMENT_READY:
+        print(
+            "Dependency PR verification is ineligible: producer isolation and reviewed "
+            "trusted policy have not been established.",
+            file=sys.stderr,
+        )
+        return 1
+
+    # There is intentionally no configured bot, repository ID, producer or root policy.
+    # A future change must review and replace both this policy and the readiness gate.
+    from live import GitHub, MAX_RESPONSE_BYTES, REPOSITORY, WAIT_SECONDS, evaluate
+
+    try:
+        require(os.environ.get("GITHUB_REPOSITORY") == REPOSITORY, "unexpected target repository")
+        with open(os.environ["GITHUB_EVENT_PATH"], "rb") as source:
+            data = source.read(MAX_RESPONSE_BYTES + 1)
+        require(len(data) <= MAX_RESPONSE_BYTES, "event too large")
+        event = json.loads(data.decode("utf-8"), object_pairs_hook=unique_object)
+        deadline = time.monotonic() + WAIT_SECONDS
+        client = GitHub(os.environ.get("GH_TOKEN"), deadline)
+        evaluate(client, {}, os.environ.get("GITHUB_EVENT_NAME"), event["pull_request"], deadline)
+    except (Rejected, KeyError, TypeError, ValueError, OSError) as exc:
+        print("Dependency PR verification blocked: " + str(exc), file=sys.stderr)
+        return 1
+    print("Dependency PR candidate evidence matched.")
+    return 0
 
 
 if __name__ == "__main__":
